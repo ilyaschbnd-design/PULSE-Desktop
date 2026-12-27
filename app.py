@@ -31,9 +31,10 @@ except Exception:
     PHONE_SESSIONS = {}
 
 def save_phone_sessions():
-    temp = PHONE_SESSIONS_FILE.with_suffix(".tmp")
-    temp.write_text(json.dumps(PHONE_SESSIONS, ensure_ascii=False, indent=2), encoding="utf-8")
-    temp.replace(PHONE_SESSIONS_FILE)
+    with PAIR_LOCK:
+        temp = PHONE_SESSIONS_FILE.with_suffix(".tmp")
+        temp.write_text(json.dumps(PHONE_SESSIONS, ensure_ascii=False, indent=2), encoding="utf-8")
+        temp.replace(PHONE_SESSIONS_FILE)
 
 def issue_pair_code():
     global PAIR_CODE, PAIR_EXPIRES
@@ -57,7 +58,8 @@ def request_session_token():
 
 def authenticated_phone():
     token = request_session_token()
-    return token if token and token in PHONE_SESSIONS else None
+    with PAIR_LOCK:
+        return token if token and token in PHONE_SESSIONS else None
 
 HARDWARE_CACHE = {"updated": 0.0, "data": None}
 last_net = None
@@ -65,8 +67,8 @@ last_time = None
 
 DEFAULT_APPS = [
     {"name": "Проводник", "path": "explorer.exe", "args": []},
-    {"name": "Р‘Р»РѕРєРЅРѕС‚", "path": "notepad.exe", "args": []},
-    {"name": "РљР°Р»СЊРєСѓР»СЏС‚РѕСЂ", "path": "calc.exe", "args": []},
+    {"name": "Блокнот", "path": "notepad.exe", "args": []},
+    {"name": "Калькулятор", "path": "calc.exe", "args": []},
 ]
 APPS_FILE = DATA_DIR / "apps.json"
 SETTINGS_FILE = DATA_DIR / "control_settings.json"
@@ -420,7 +422,9 @@ def desktop_phones():
         return jsonify(ok=False, error="Доступ только с этого компьютера"), 403
     now = time.time()
     devices = []
-    for token, device in list(PHONE_SESSIONS.items()):
+    with PAIR_LOCK:
+        sessions = list(PHONE_SESSIONS.items())
+    for token, device in sessions:
         age = max(0, int(now - float(device.get("last_seen", 0))))
         devices.append({**device, "connected": age <= 20, "seconds_ago": age})
     devices.sort(key=lambda x: x.get("last_seen", 0), reverse=True)
@@ -432,11 +436,12 @@ def revoke_phone():
         return jsonify(ok=False, error="Доступ только с этого компьютера"), 403
     data = request.get_json(silent=True) or {}
     phone_id = str(data.get("phone_id", ""))
-    token = next((key for key, value in PHONE_SESSIONS.items() if value.get("phone_id") == phone_id), None)
-    if not token:
-        return jsonify(ok=False, error="Телефон уже отключён"), 404
-    PHONE_SESSIONS.pop(token, None)
-    save_phone_sessions()
+    with PAIR_LOCK:
+        token = next((key for key, value in PHONE_SESSIONS.items() if value.get("phone_id") == phone_id), None)
+        if not token:
+            return jsonify(ok=False, error="Телефон уже отключён"), 404
+        PHONE_SESSIONS.pop(token, None)
+        save_phone_sessions()
     return jsonify(ok=True)
 
 @app.get("/api/mobile/snapshot")
@@ -444,10 +449,13 @@ def mobile_snapshot():
     token = authenticated_phone()
     if not token:
         return jsonify(ok=False, error="Сессия не найдена. Отсканируй QR-код компьютера."), 401
-    device = PHONE_SESSIONS[token]
-    device["last_seen"] = time.time()
-    device["ip"] = request.remote_addr or device.get("ip", "")
-    save_phone_sessions()
+    with PAIR_LOCK:
+        device = PHONE_SESSIONS.get(token)
+        if not device:
+            return jsonify(ok=False, error="Сессия уже отключена"), 401
+        device["last_seen"] = time.time()
+        device["ip"] = request.remote_addr or device.get("ip", "")
+        save_phone_sessions()
     response = stats()
     payload = response.get_json() if hasattr(response, "get_json") else None
     if not isinstance(payload, dict):
@@ -462,8 +470,9 @@ def mobile_disconnect():
     token = authenticated_phone()
     if not token:
         return jsonify(ok=False, error="Сессия уже отключена"), 401
-    PHONE_SESSIONS.pop(token, None)
-    save_phone_sessions()
+    with PAIR_LOCK:
+        PHONE_SESSIONS.pop(token, None)
+        save_phone_sessions()
     return jsonify(ok=True)
 
 @app.get("/api/mobile/qr.png")
