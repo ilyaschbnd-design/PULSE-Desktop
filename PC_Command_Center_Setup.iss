@@ -62,6 +62,7 @@ begin
     RunSc('create PULSEHardwareSensors binPath= "' + ServiceExe + '" start= auto DisplayName= "PULSE Hardware Sensor Service"', False);
     RunSc('description PULSEHardwareSensors "PULSE hardware monitoring service"', True);
     RunSc('start PULSEHardwareSensors', False);
+    RunSc('advfirewall firewall add rule name= "PULSE Local Network" dir= in action= allow protocol= TCP localport= 8765 profile= private', True);
   end;
 end;
 
@@ -71,5 +72,6 @@ begin
   begin
     RunSc('stop PULSEHardwareSensors', True);
     RunSc('delete PULSEHardwareSensors', True);
+    RunSc('advfirewall firewall delete rule name= "PULSE Local Network"', True);
   end;
 end;
