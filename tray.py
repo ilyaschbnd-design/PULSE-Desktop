@@ -1,5 +1,6 @@
 ﻿
 import json
+import os
 from functools import partial
 from pathlib import Path
 
@@ -7,7 +8,9 @@ import pystray
 from PIL import Image, ImageDraw
 
 BASE = Path(__file__).resolve().parent
-SETTINGS_FILE = BASE / "control_settings.json"
+DATA_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "PULSE"
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+SETTINGS_FILE = DATA_DIR / "control_settings.json"
 
 DEFAULTS = {
     "phone_enabled": True,
@@ -34,7 +37,7 @@ def create_icon():
     image = Image.new("RGB", (64, 64), (25, 35, 55))
     draw = ImageDraw.Draw(image)
     draw.rounded_rectangle((8, 8, 56, 56), radius=12, fill=(35, 145, 220))
-    draw.text((18, 19), "PC", fill="white")
+    draw.text((18, 19), "P", fill="white")
     return image
 
 
