@@ -1,4 +1,4 @@
-# PULSE Desktop 1.0.0
+# PULSE Desktop 1.0.5
 
 Native Windows desktop shell and local hardware-monitoring host for PULSE Mobile.
 
