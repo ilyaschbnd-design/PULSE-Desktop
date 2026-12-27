@@ -50,7 +50,7 @@ jobs:
         run: dotnet publish sensor-service/PCCommandCenter.SensorService.csproj -c Release -r win-x64 --self-contained true -o sensor-service/publish -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
 
       - name: Package PULSE Desktop
-        run: python -m PyInstaller --noconfirm --clean --windowed --onedir --name PULSE --icon assets/PulseCDC.ico --add-data "templates;templates" --add-data "static;static" --add-data "assets;assets" --add-data "apps.json;." --add-data "manifest.json;." --add-data "service-worker.js;." --add-data "VERSION.txt;." --collect-all webview --collect-all clr_loader --collect-all pythonnet --collect-all pystray --collect-all PIL --collect-all bottle --collect-all proxy_tools desktop.py
+        run: python -m PyInstaller --noconfirm --clean --windowed --onedir --name PULSE --icon assets/PulseCDC.ico --add-data "templates;templates" --add-data "static;static" --add-data "assets;assets" --add-data "apps.json;." --add-data "manifest.json;." --add-data "service-worker.js;." --add-data "VERSION.txt;." --collect-all webview --collect-all clr_loader --collect-all pythonnet --collect-all pystray --collect-all PIL --collect-all bottle --collect-all proxy_tools --collect-all winrt.windows.media.control desktop.py
 
       - name: Build Windows installer
         shell: pwsh
@@ -59,8 +59,8 @@ jobs:
       - name: Upload Windows installer artifact
         uses: actions/upload-artifact@v4
         with:
-          name: PULSE-Desktop-1.0.5-Windows
-          path: Output/PULSE_Desktop_Setup_1.0.5.exe
+          name: PULSE-Desktop-1.0.6-Windows
+          path: Output/PULSE_Desktop_Setup_1.0.6.exe
           if-no-files-found: error
 
       - name: Publish GitHub release
@@ -68,5 +68,5 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           name: PULSE Desktop ${{ github.ref_name }}
-          files: Output/PULSE_Desktop_Setup_1.0.5.exe
+          files: Output/PULSE_Desktop_Setup_1.0.6.exe
           generate_release_notes: true
