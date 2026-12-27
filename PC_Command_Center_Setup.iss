@@ -29,8 +29,6 @@ Name: "autostart"; Description: "Запускать PULSE вместе с Window
 [Files]
 Source: "dist\PULSE\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "sensor-service\publish\*"; DestDir: "{app}\sensor-service"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "install-service.ps1"; DestDir: "{app}"; Flags: ignoreversion
-Source: "uninstall-service.ps1"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\PULSE"; Filename: "{app}\{#MyAppExeName}"
@@ -38,8 +36,40 @@ Name: "{autodesktop}\PULSE"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopic
 Name: "{userstartup}\PULSE"; Filename: "{app}\{#MyAppExeName}"; Tasks: autostart
 
 [Run]
-Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\install-service.ps1"""; StatusMsg: "Установка службы датчиков PULSE..."; Flags: runhidden waituntilterminated
 Filename: "{app}\{#MyAppExeName}"; Description: "Запустить PULSE"; Flags: postinstall nowait skipifsilent
 
-[UninstallRun]
-Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\uninstall-service.ps1"""; Flags: runhidden waituntilterminated
+[Code]
+procedure RunSc(const Params: String; IgnoreFailure: Boolean);
+var
+  ResultCode: Integer;
+  Ok: Boolean;
+begin
+  Ok := Exec(ExpandConstant('{sys}\sc.exe'), Params, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  if (not IgnoreFailure) and ((not Ok) or (ResultCode <> 0)) then
+    RaiseException('Не удалось настроить службу датчиков PULSE. Код: ' + IntToStr(ResultCode));
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  ServiceExe: String;
+begin
+  if CurStep = ssPostInstall then
+  begin
+    RunSc('stop PULSEHardwareSensors', True);
+    RunSc('delete PULSEHardwareSensors', True);
+    Sleep(2000);
+    ServiceExe := ExpandConstant('{app}\sensor-service\PCCommandCenter.SensorService.exe');
+    RunSc('create PULSEHardwareSensors binPath= "' + ServiceExe + '" start= auto DisplayName= "PULSE Hardware Sensor Service"', False);
+    RunSc('description PULSEHardwareSensors "PULSE hardware monitoring service"', True);
+    RunSc('start PULSEHardwareSensors', False);
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+  begin
+    RunSc('stop PULSEHardwareSensors', True);
+    RunSc('delete PULSEHardwareSensors', True);
+  end;
+end;
