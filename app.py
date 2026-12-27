@@ -99,15 +99,95 @@ def load_apps():
     except Exception:
         return DEFAULT_APPS
 
-def lan_ip():
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+_LAN_IP_CACHE = {"value": None, "updated": 0.0}
+_LAN_IP_LOCK = threading.Lock()
+_VIRTUAL_ADAPTER_RE = re.compile(
+    r"vpn|virtual|виртуал|happ.?xray|xray|wintun|wireguard|"
+    r"tap[- ]|tun[- ]|tailscale|zerotier|hyper.?v|vmware|"
+    r"virtualbox|docker|wsl|loopback|bluetooth",
+    re.IGNORECASE,
+)
+
+def lan_ip(force=False):
+    """Return the IPv4 address of a real LAN adapter with a default gateway.
+
+    Prefer physical Ethernet/Wi-Fi and explicitly ignore VPN/tunnel/virtual
+    adapters so QR pairing never advertises an unreachable virtual address.
+    """
+    now = time.monotonic()
+    with _LAN_IP_LOCK:
+        if not force and _LAN_IP_CACHE["value"] and now - _LAN_IP_CACHE["updated"] < 5:
+            return _LAN_IP_CACHE["value"]
+
+    if os.name == "nt":
+        ps = r"""
+$items = @(
+  Get-NetIPConfiguration | Where-Object {
+    $_.NetAdapter.Status -eq 'Up' -and
+    $_.IPv4Address -and $_.IPv4DefaultGateway
+  } | ForEach-Object {
+    $adapter = $_.NetAdapter
+    $ip = @($_.IPv4Address | Where-Object {
+      $_.IPAddress -and $_.IPAddress -notlike '169.254.*' -and $_.IPAddress -notlike '127.*'
+    }) | Select-Object -First 1
+    if ($ip) {
+      [pscustomobject]@{
+        Alias = $_.InterfaceAlias
+        Description = $adapter.InterfaceDescription
+        IP = $ip.IPAddress
+        Gateway = $_.IPv4DefaultGateway[0].NextHop
+        Metric = (Get-NetIPInterface -InterfaceIndex $_.InterfaceIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue).InterfaceMetric
+      }
+    }
+  } | Where-Object {
+    $_.IP -and $_.Gateway -and
+    $_.Alias -notmatch 'vpn|virtual|happ.?xray|xray|wintun|wireguard|tap|tun|tailscale|zerotier|hyper.?v|vmware|virtualbox|docker|wsl|bluetooth' -and
+    $_.Description -notmatch 'vpn|virtual|happ.?xray|xray|wintun|wireguard|tap|tun|tailscale|zerotier|hyper.?v|vmware|virtualbox|docker|wsl|bluetooth'
+  }
+$items | Sort-Object @{Expression={if ($_.Alias -match '^(Ethernet|Wi-Fi|WLAN)') {0} else {1}}}, @{Expression={if ($null -eq $_.Metric) {9999} else {$_.Metric}}} | Select-Object -First 1 | ConvertTo-Json -Compress
+"""
+        try:
+            completed = subprocess.run(
+                ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", ps],
+                capture_output=True, text=True, timeout=6,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                check=False,
+            )
+            if completed.returncode == 0 and completed.stdout.strip():
+                selected = json.loads(completed.stdout.strip())
+                if isinstance(selected, list):
+                    selected = selected[0] if selected else {}
+                ip = str((selected or {}).get("IP") or "").strip()
+                if ip and not _VIRTUAL_ADAPTER_RE.search(
+                    str((selected or {}).get("Alias", "")) + " " +
+                    str((selected or {}).get("Description", ""))
+                ):
+                    with _LAN_IP_LOCK:
+                        _LAN_IP_CACHE.update(value=ip, updated=time.monotonic())
+                    return ip
+        except Exception:
+            pass
+
+    # Fallback: inspect active adapters and prefer physical Ethernet/Wi-Fi.
     try:
-        s.connect(("192.0.2.1", 80))
-        return s.getsockname()[0]
-    except OSError:
-        return "Не удалось определить"
-    finally:
-        s.close()
+        candidates = []
+        for name, addresses in psutil.net_if_addrs().items():
+            stats = psutil.net_if_stats().get(name)
+            if not stats or not stats.isup or _VIRTUAL_ADAPTER_RE.search(name):
+                continue
+            for address in addresses:
+                if address.family == socket.AF_INET and not address.address.startswith(("127.", "169.254.")):
+                    priority = 0 if re.search(r"ethernet|wi-?fi|wlan", name, re.I) else 1
+                    candidates.append((priority, name, address.address))
+        if candidates:
+            ip = sorted(candidates)[0][2]
+            with _LAN_IP_LOCK:
+                _LAN_IP_CACHE.update(value=ip, updated=time.monotonic())
+            return ip
+    except Exception:
+        pass
+
+    return "Не удалось определить"
 
 def gpu_stats():
     try:
