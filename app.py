@@ -273,10 +273,7 @@ def hardware_sensors():
         return result
 
     except Exception as e:
-        result["note"] = (
-             "
-            + str(e)[:120]
-        )
+        result["note"] = "Нет связи с фоновой службой датчиков. Проверь, что служба PULSE Hardware Sensor Service запущена. " + str(e)[:120]
         return result
 
 @app.route("/")
