@@ -184,96 +184,73 @@ def _sensor_number(value):
 
 
 def hardware_sensors():
-    """Read the local JSON endpoint exposed by the headless sensor service."""
+    """Read CPU, GPU and fan readings from the local LibreHardwareMonitor service."""
     endpoint = os.environ.get("LHM_URL", "http://127.0.0.1:18085/data.json")
-    result = {
-        "available": False,
-        "cpu_temp": None,
-        "cpu_frequency": None,
-        "cpu_power": None,
-        "fans": [],
-        "note": "Фоновая служба датчиков не запущена. Проверь службу PULSE Hardware Sensor Service."
-    }
+    result = {"available": False, "cpu_temp": None, "cpu_frequency": None, "cpu_power": None, "gpu": {"available": False, "usage": None, "temperature": None, "power": None}, "fans": [], "note": "Фоновая служба датчиков не запущена. Проверь службу PULSE Hardware Sensor Service."}
     try:
         req = urllib.request.Request(endpoint, headers={"User-Agent": "PULSE-Desktop/1.0.0"})
         with urllib.request.urlopen(req, timeout=1.5) as response:
             tree = json.loads(response.read().decode("utf-8-sig"))
+        cpu_temps, cpu_clocks, cpu_powers, fans = [], [], [], []
+        gpu_loads, gpu_temps, gpu_powers = [], [], []
 
-        cpu_temps = []
-        cpu_clocks = []
-        cpu_powers = []
-        fans = []
-
-        def walk(node, parents=(), cpu_context=False):
+        def walk(node, parents=(), cpu_context=False, gpu_context=False):
             if isinstance(node, list):
-                for child in node:
-                    walk(child, parents, cpu_context)
+                for child in node: walk(child, parents, cpu_context, gpu_context)
                 return
-            if not isinstance(node, dict):
-                return
-
+            if not isinstance(node, dict): return
             label = str(node.get("text", node.get("name", node.get("Text", node.get("Name", ""))))).strip()
             sensor_type = str(node.get("type", node.get("sensorType", node.get("Type", node.get("SensorType", ""))))).lower()
             value = _sensor_number(node.get("value", node.get("Value")))
             path = parents + ((label,) if label else ())
-            cpu_context = cpu_context or sensor_type == "cpu" or any(
-                part.lower() in ("cpu", "processor") for part in parents
-            )
+            cpu_context = cpu_context or sensor_type == "cpu" or any(part.lower() in ("cpu", "processor") for part in parents)
+            gpu_context = gpu_context or sensor_type.startswith("gpu") or any(any(word in part.lower() for word in ("gpu", "graphics", "video")) for part in parents)
 
-            if value is not None and sensor_type == "temperature":
-                # Only take readings belonging to the actual CPU device subtree.
-                if cpu_context and value > 0:
-                    cpu_temps.append((label, value))
-
-            if value is not None and sensor_type == "clock" and label.lower().startswith("cpu core #") and cpu_context:
+            if value is not None and sensor_type == "temperature" and cpu_context and value > 0:
+                cpu_temps.append((label, value))
+            if value is not None and sensor_type == "clock" and cpu_context and ("cpu core" in label.lower() or "core #" in label.lower()):
                 cpu_clocks.append(value)
-            if value is not None and sensor_type == "power" and label.lower() == "cpu package" and cpu_context:
-                cpu_powers.append(value)
+            if value is not None and sensor_type == "power" and cpu_context:
+                cpu_powers.append((label, value))
+
+            if value is not None and gpu_context:
+                low = label.lower()
+                if sensor_type == "load" and ("core" in low or "gpu" in low or "d3d" in low): gpu_loads.append((label, value))
+                if sensor_type == "temperature" and value > 0: gpu_temps.append((label, value))
+                if sensor_type == "power": gpu_powers.append((label, value))
 
             if value is not None and sensor_type == "fan" and value >= 0:
-                # Keep motherboard fan channels; ignore unrelated non-fan nodes.
                 fans.append({"name": label or "Fan", "rpm": round(value)})
-
             children = node.get("children", node.get("Children", []))
-            if isinstance(children, (list, dict)):
-                walk(children, path, cpu_context)
+            if isinstance(children, (list, dict)): walk(children, path, cpu_context, gpu_context)
 
         walk(tree)
-
         if cpu_temps:
-            # Prefer package/average readings; otherwise use the hottest CPU core sensor.
-            preferred = [
-                (name, value) for name, value in cpu_temps
-                if "package" in name.lower() or "core average" in name.lower()
-            ]
-            chosen = preferred[0][1] if preferred else max(value for _, value in cpu_temps)
-            result["cpu_temp"] = round(chosen, 1)
-
-        if cpu_clocks:
-            result["cpu_frequency"] = round(sum(cpu_clocks) / len(cpu_clocks))
+            preferred = [(n, v) for n, v in cpu_temps if "package" in n.lower() or "core average" in n.lower()]
+            result["cpu_temp"] = round((preferred[0][1] if preferred else max(v for _, v in cpu_temps)), 1)
+        if cpu_clocks: result["cpu_frequency"] = round(sum(cpu_clocks) / len(cpu_clocks))
         if cpu_powers:
-            result["cpu_power"] = round(cpu_powers[-1], 1)
-
-        # Remove duplicate fan labels/readings while preserving order.
-        seen = set()
-        unique_fans = []
+            preferred_power = [(n, v) for n, v in cpu_powers if "package" in n.lower() or "total" in n.lower()]
+            result["cpu_power"] = round((preferred_power[-1][1] if preferred_power else cpu_powers[-1][1]), 1)
+        if gpu_loads:
+            preferred_load = [(n, v) for n, v in gpu_loads if "core" in n.lower() or "gpu core" in n.lower()]
+            result["gpu"]["usage"] = round(preferred_load[0][1] if preferred_load else max(v for _, v in gpu_loads), 1)
+        if gpu_temps:
+            preferred_temp = [(n, v) for n, v in gpu_temps if "core" in n.lower() or "gpu" in n.lower()]
+            result["gpu"]["temperature"] = round(preferred_temp[0][1] if preferred_temp else max(v for _, v in gpu_temps), 1)
+        if gpu_powers:
+            preferred_gpu_power = [(n, v) for n, v in gpu_powers if "total" in n.lower() or "board" in n.lower() or "package" in n.lower()]
+            result["gpu"]["power"] = round((preferred_gpu_power[0][1] if preferred_gpu_power else gpu_powers[-1][1]), 1)
+        result["gpu"]["available"] = any(result["gpu"][k] is not None for k in ("usage", "temperature", "power"))
+        seen, unique_fans = set(), []
         for fan in fans:
             key = (fan["name"], fan["rpm"])
-            if key not in seen:
-                seen.add(key)
-                unique_fans.append(fan)
-
-        result.update({
-            "available": True,
-            "fans": unique_fans,
-            "note": "Данные фоновой службы датчиков · " + endpoint
-        })
-        if result["cpu_temp"] is None:
-            result["note"] = "LibreHardwareMonitor подключён, но датчики температуры CPU не найдены в его дереве."
+            if key not in seen: seen.add(key); unique_fans.append(fan)
+        result.update({"available": True, "fans": unique_fans, "note": "Данные LibreHardwareMonitor · " + endpoint})
+        if result["cpu_temp"] is None: result["note"] = "LibreHardwareMonitor подключён, но датчик температуры CPU не найден."
         return result
-
     except Exception as e:
-        result["note"] = "Нет связи с фоновой службой датчиков. Проверь, что служба PULSE Hardware Sensor Service запущена. " + str(e)[:120]
+        result["note"] = "Нет связи со службой датчиков PULSE. Проверь, что она запущена. " + str(e)[:120]
         return result
 
 @app.route("/")
@@ -327,6 +304,8 @@ def stats():
 
     sensors = hardware_sensors()
     gpu = gpu_stats()
+    if not gpu.get("available") and sensors.get("gpu", {}).get("available"):
+        gpu = {**sensors["gpu"], "available": True, "name": (hardware_inventory().get("gpu") or [{}])[0].get("name", "Видеокарта"), "memory_used": 0, "memory_total": 0}
 
     payload = {
         "hardware": hardware_inventory(),
