@@ -1,9 +1,9 @@
 @echo off
 chcp 65001 >nul
-title PC Command Center 4.0
+title PULSE Desktop 1.0.0
 cd /d "%~dp0"
 echo ==========================================
-echo       PC COMMAND CENTER 4.0
+echo       PULSE DESKTOP 1.0.0
 echo ==========================================
 echo.
 python --version >nul 2>&1
