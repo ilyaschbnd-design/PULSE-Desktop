@@ -1,5 +1,5 @@
 #define MyAppName "PULSE"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.0.1"
 #define MyAppExeName "PULSE.exe"
 
 [Setup]
