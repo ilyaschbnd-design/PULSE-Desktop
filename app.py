@@ -657,6 +657,18 @@ def action():
         elif a == "play_pause": media_key(0xB3)
         elif a == "next": media_key(0xB0)
         elif a == "previous": media_key(0xB1)
+        elif a == "open_powershell":
+            subprocess.Popen(["powershell.exe", "-NoLogo"], creationflags=0)
+        elif a == "open_settings":
+            os.startfile("ms-settings:")
+        elif a == "open_control":
+            subprocess.Popen(["control.exe"], creationflags=0)
+        elif a == "mic_toggle":
+            # Windows microphone mute hotkey (supported by Windows 11 apps/devices).
+            user32 = ctypes.windll.user32
+            keys = (0x5B, 0x12, 0x4B)  # Win + Alt + K
+            for key in keys: user32.keybd_event(key, 0, 0, 0)
+            for key in reversed(keys): user32.keybd_event(key, 0, 2, 0)
         else: return jsonify(ok=False,error="Неизвестная команда"),400
         return jsonify(ok=True,message="Команда отправлена")
     except Exception as e:
