@@ -305,7 +305,7 @@ def stats():
     sensors = hardware_sensors()
     gpu = gpu_stats()
     if not gpu.get("available") and sensors.get("gpu", {}).get("available"):
-        gpu = {**sensors["gpu"], "available": True, "name": (hardware_inventory().get("gpu") or [{}])[0].get("name", "Видеокарта"), "memory_used": 0, "memory_total": 0}
+        gpu = {**sensors["gpu"], "available": True, "name": (hardware_inventory().get("gpu") or [{}])[0].get("name", "Видеокарта")}
 
     payload = {
         "hardware": hardware_inventory(),
