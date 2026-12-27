@@ -49,6 +49,16 @@ begin
     RaiseException('Не удалось настроить службу датчиков PULSE. Код: ' + IntToStr(ResultCode));
 end;
 
+procedure RunNetsh(const Params: String; IgnoreFailure: Boolean);
+var
+  ResultCode: Integer;
+  Ok: Boolean;
+begin
+  Ok := Exec(ExpandConstant('{sys}\netsh.exe'), Params, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  if (not IgnoreFailure) and ((not Ok) or (ResultCode <> 0)) then
+    RaiseException('Не удалось настроить локальный доступ PULSE. Код: ' + IntToStr(ResultCode));
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   ServiceExe: String;
@@ -62,7 +72,8 @@ begin
     RunSc('create PULSEHardwareSensors binPath= "' + ServiceExe + '" start= auto DisplayName= "PULSE Hardware Sensor Service"', False);
     RunSc('description PULSEHardwareSensors "PULSE hardware monitoring service"', True);
     RunSc('start PULSEHardwareSensors', False);
-    RunSc('advfirewall firewall add rule name= "PULSE Local Network" dir= in action= allow protocol= TCP localport= 8765 profile= private', True);
+    RunNetsh('advfirewall firewall delete rule name= "PULSE Local Network"', True);
+    RunNetsh('advfirewall firewall add rule name= "PULSE Local Network" dir= in action= allow protocol= TCP localport= 8765 profile= private', False);
   end;
 end;
 
@@ -72,6 +83,6 @@ begin
   begin
     RunSc('stop PULSEHardwareSensors', True);
     RunSc('delete PULSEHardwareSensors', True);
-    RunSc('advfirewall firewall delete rule name= "PULSE Local Network"', True);
+    RunNetsh('advfirewall firewall delete rule name= "PULSE Local Network"', True);
   end;
 end;
