@@ -64,7 +64,7 @@ last_net = None
 last_time = None
 
 DEFAULT_APPS = [
-    {"name": "РџСЂРѕРІРѕРґРЅРёРє", "path": "explorer.exe", "args": []},
+    {"name": "Проводник", "path": "explorer.exe", "args": []},
     {"name": "Р‘Р»РѕРєРЅРѕС‚", "path": "notepad.exe", "args": []},
     {"name": "РљР°Р»СЊРєСѓР»СЏС‚РѕСЂ", "path": "calc.exe", "args": []},
 ]
@@ -105,7 +105,7 @@ def lan_ip():
         s.connect(("192.0.2.1", 80))
         return s.getsockname()[0]
     except OSError:
-        return "РќРµ СѓРґР°Р»РѕСЃСЊ РѕРїСЂРµРґРµР»РёС‚СЊ"
+        return "Не удалось определить"
     finally:
         s.close()
 
@@ -192,7 +192,7 @@ def hardware_sensors():
         "cpu_frequency": None,
         "cpu_power": None,
         "fans": [],
-        "note": "Р¤РѕРЅРѕРІР°СЏ СЃР»СѓР¶Р±Р° РґР°С‚С‡РёРєРѕРІ РЅРµ Р·Р°РїСѓС‰РµРЅР°. РЈСЃС‚Р°РЅРѕРІРё PC Command Center Sensor Service."
+        "note": "Фоновая служба датчиков не запущена. Проверь службу PULSE Hardware Sensor Service."
     }
     try:
         req = urllib.request.Request(endpoint, headers={"User-Agent": "PULSE-Desktop/1.0.0"})
@@ -266,15 +266,15 @@ def hardware_sensors():
         result.update({
             "available": True,
             "fans": unique_fans,
-            "note": "Р”Р°РЅРЅС‹Рµ С„РѕРЅРѕРІРѕР№ СЃР»СѓР¶Р±С‹ РґР°С‚С‡РёРєРѕРІ В· " + endpoint
+            "note": "Данные фоновой службы датчиков · " + endpoint
         })
         if result["cpu_temp"] is None:
-            result["note"] = "LibreHardwareMonitor РїРѕРґРєР»СЋС‡С‘РЅ, РЅРѕ РґР°С‚С‡РёРєРё С‚РµРјРїРµСЂР°С‚СѓСЂС‹ CPU РЅРµ РЅР°Р№РґРµРЅС‹ РІ РµРіРѕ РґРµСЂРµРІРµ."
+            result["note"] = "LibreHardwareMonitor подключён, но датчики температуры CPU не найдены в его дереве."
         return result
 
     except Exception as e:
         result["note"] = (
-            "РќРµС‚ СЃРІСЏР·Рё СЃ С„РѕРЅРѕРІРѕР№ СЃР»СѓР¶Р±РѕР№ РґР°С‚С‡РёРєРѕРІ. РџСЂРѕРІРµСЂСЊ, С‡С‚Рѕ PC Command Center Sensor Service Р·Р°РїСѓС‰РµРЅР°. "
+             "
             + str(e)[:120]
         )
         return result
@@ -582,7 +582,7 @@ def action():
         elif a == "play_pause": media_key(0xB3)
         elif a == "next": media_key(0xB0)
         elif a == "previous": media_key(0xB1)
-        else: return jsonify(ok=False,error="РќРµРёР·РІРµСЃС‚РЅР°СЏ РєРѕРјР°РЅРґР°"),400
+        else: return jsonify(ok=False,error="Неизвестная команда"),400
         return jsonify(ok=True,message="РљРѕРјР°РЅРґР° РѕС‚РїСЂР°РІР»РµРЅР°")
     except Exception as e:
         return jsonify(ok=False,error=str(e)),500
@@ -598,9 +598,9 @@ def launch():
     if not token:
         return jsonify(ok=False,error="Телефон не подключён к этому компьютеру"),403
     try: idx = int(data.get("id"))
-    except (TypeError, ValueError): return jsonify(ok=False,error="РќРµРІРµСЂРЅС‹Р№ РЅРѕРјРµСЂ РїСЂРёР»РѕР¶РµРЅРёСЏ"),400
+    except (TypeError, ValueError): return jsonify(ok=False,error="Неверный номер приложения"),400
     items = load_apps()
-    if idx < 0 or idx >= len(items): return jsonify(ok=False,error="РџСЂРёР»РѕР¶РµРЅРёРµ РЅРµ РЅР°Р№РґРµРЅРѕ"),404
+    if idx < 0 or idx >= len(items): return jsonify(ok=False,error="Приложение не найдено"),404
     item = items[idx]
     try:
         subprocess.Popen([str(item["path"]), *[str(a) for a in item.get("args", [])]],
