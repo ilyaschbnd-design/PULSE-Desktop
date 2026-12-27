@@ -296,6 +296,8 @@ def stats():
     global last_net, last_time
     user_agent = request.headers.get("User-Agent", "")
     is_phone = "Android" in user_agent
+    if not desktop_local_only() and not authenticated_phone():
+        return jsonify(ok=False, error="Сначала подключи телефон по QR-коду PULSE"), 403
     settings = load_control_settings()
 
     if is_phone and not settings.get("phone_enabled", True):
