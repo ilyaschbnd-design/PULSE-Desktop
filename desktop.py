@@ -42,7 +42,7 @@ import pystray
 from PIL import Image, ImageDraw
 
 window = webview.create_window(
-    "PulseCDC",
+    "PULSE",
     URL,
     width=1440,
     height=900,
@@ -83,15 +83,15 @@ def create_icon():
         return image
 
 menu = pystray.Menu(
-    pystray.MenuItem("Открыть PulseCDC", show_window, default=True),
+    pystray.MenuItem("Открыть PULSE", show_window, default=True),
     pystray.Menu.SEPARATOR,
     pystray.MenuItem("Выход", quit_app)
 )
 
 tray_icon = pystray.Icon(
-    "PulseCDC",
+    "PULSE",
     create_icon(),
-    "PulseCDC",
+    "PULSE",
     menu
 )
 
