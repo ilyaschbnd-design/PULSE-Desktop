@@ -324,7 +324,7 @@ def stats():
         "sensors": sensors
     }
 
-    # ????????? ?????? ????? ??? Android. ?????? ?? ?? ????????.
+    # Фильтруем набор датчиков, передаваемых на Android-телефон.
     selected = settings.get("phone_sensors")
     if is_phone and isinstance(selected, list):
         selected = set(selected)
@@ -568,7 +568,7 @@ def action():
         elif a == "next": media_key(0xB0)
         elif a == "previous": media_key(0xB1)
         else: return jsonify(ok=False,error="Неизвестная команда"),400
-        return jsonify(ok=True,message="РљРѕРјР°РЅРґР° РѕС‚РїСЂР°РІР»РµРЅР°")
+        return jsonify(ok=True,message="Команда отправлена")
     except Exception as e:
         return jsonify(ok=False,error=str(e)),500
 
