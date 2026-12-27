@@ -136,7 +136,7 @@ def hardware_sensors():
         def walk(node, parents=(), cpu_context=False):
             if isinstance(node, list):
                 for child in node:
-                    walk(child, parents)
+                    walk(child, parents, cpu_context)
                 return
             if not isinstance(node, dict):
                 return
