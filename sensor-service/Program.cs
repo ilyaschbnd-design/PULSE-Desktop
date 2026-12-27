@@ -5,14 +5,14 @@ using Microsoft.Extensions.Hosting.WindowsServices;
 var builder = WebApplication.CreateBuilder(args);
 builder.Host.UseWindowsService(options =>
 {
-    options.ServiceName = "PC Command Center Sensor Service";
+    options.ServiceName = "PULSE Hardware Sensor Service";
 });
 builder.WebHost.UseUrls("http://127.0.0.1:18085");
 builder.Services.AddSingleton<HardwareReader>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<HardwareReader>());
 var app = builder.Build();
 
-app.MapGet("/health", () => Results.Json(new { ok = true, service = "PC Command Center Sensor Service" }));
+app.MapGet("/health", () => Results.Json(new { ok = true, service = "PULSE Hardware Sensor Service" }));
 app.MapGet("/data.json", (HardwareReader reader) => Results.Json(reader.GetSnapshot()));
 app.MapGet("/", () => Results.Redirect("/data.json"));
 app.Run();
@@ -32,7 +32,7 @@ sealed class HardwareReader : BackgroundService
     };
     private object _snapshot = new
     {
-        Text = "PC Command Center Sensor Service",
+        Text = "PULSE Hardware Sensor Service",
         Children = Array.Empty<object>()
     };
 
