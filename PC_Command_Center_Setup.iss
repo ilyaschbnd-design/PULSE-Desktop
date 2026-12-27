@@ -1,20 +1,22 @@
-﻿#define MyAppName "PulseCDC"
-#define MyAppVersion "4.0"
+#define MyAppName "PULSE"
+#define MyAppVersion "1.0.0"
 #define MyAppExeName "PulseCDC.exe"
 
 [Setup]
-AppId={{A82F7B12-6D91-4A7C-9F11-CC4040000001}
+AppId={{D0B7F1C4-9A23-4A68-9E31-5010A1000001}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
-DefaultDirName={localappdata}\Programs\PulseCDC
-DefaultGroupName=PulseCDC
+AppPublisher=Mockingjay
+DefaultDirName={autopf}\PULSE
+DefaultGroupName=PULSE
 OutputDir=Output
-OutputBaseFilename=PulseCDC_Setup
+OutputBaseFilename=PULSE_Desktop_Setup_{#MyAppVersion}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 SetupIconFile=assets\PulseCDC.ico
-PrivilegesRequired=lowest
+PrivilegesRequired=admin
+ArchitecturesInstallIn64BitMode=x64
 UninstallDisplayIcon={app}\{#MyAppExeName}
 
 [Languages]
@@ -22,18 +24,22 @@ Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "Создать ярлык на рабочем столе"; Flags: unchecked
-Name: "autostart"; Description: "Запускать вместе с Windows"; Flags: checkedonce
+Name: "autostart"; Description: "Запускать PULSE вместе с Windows"; Flags: checkedonce
 
 [Files]
-Source: "dist\PulseCDC\*"; DestDir: "{app}"; Excludes: "apps.json,control_settings.json,control_token.txt"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "dist\PulseCDC\_internal\apps.json"; DestDir: "{app}\_internal"; Flags: onlyifdoesntexist uninsneveruninstall
-Source: "dist\PulseCDC\_internal\control_settings.json"; DestDir: "{app}\_internal"; Flags: onlyifdoesntexist uninsneveruninstall
-Source: "dist\PulseCDC\_internal\control_token.txt"; DestDir: "{app}\_internal"; Flags: onlyifdoesntexist uninsneveruninstall
+Source: "dist\PulseCDC\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "sensor-service\publish\*"; DestDir: "{app}\sensor-service"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "install-service.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "uninstall-service.ps1"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\PulseCDC"; Filename: "{app}\{#MyAppExeName}"
-Name: "{autodesktop}\PulseCDC"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
-Name: "{userstartup}\PulseCDC"; Filename: "{app}\{#MyAppExeName}"; Tasks: autostart
+Name: "{group}\PULSE"; Filename: "{app}\{#MyAppExeName}"
+Name: "{autodesktop}\PULSE"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+Name: "{userstartup}\PULSE"; Filename: "{app}\{#MyAppExeName}"; Tasks: autostart
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "Запустить PulseCDC"; Flags: postinstall nowait skipifsilent
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\install-service.ps1"""; StatusMsg: "Установка службы датчиков PULSE..."; Flags: runhidden waituntilterminated
+Filename: "{app}\{#MyAppExeName}"; Description: "Запустить PULSE"; Flags: postinstall nowait skipifsilent
+
+[UninstallRun]
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\uninstall-service.ps1"""; Flags: runhidden waituntilterminated
