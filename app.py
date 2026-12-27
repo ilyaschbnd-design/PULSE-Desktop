@@ -397,22 +397,83 @@ def desktop_local_only():
 @app.get("/api/desktop/connection")
 def desktop_connection():
     if not desktop_local_only():
-        return jsonify(ok=False, error="Доступ только с этого ПК"), 403
+        return jsonify(ok=False, error="Доступ только с этого компьютера"), 403
     ip = lan_ip()
-    return jsonify(ip=ip, address=f"http://{ip}:8765", token=TOKEN,
-                   url=f"http://{ip}:8765/#token={TOKEN}")
+    code, expires = issue_pair_code()
+    pc_name = socket.gethostname()
+    pair_url = "pulse://pair?" + urlencode({"host": ip, "port": 8765, "code": code, "pc": PC_ID, "name": pc_name})
+    return jsonify(ok=True, pc_id=PC_ID, pc_name=pc_name, ip=ip, address=f"http://{ip}:8765", pair_code=code, expires_at=int(expires), expires_in=120, qr_url=pair_url)
 
 @app.get("/api/desktop/qr.png")
 def desktop_qr():
     if not desktop_local_only():
         return jsonify(ok=False), 403
     import qrcode
-    url = f"http://{lan_ip()}:8765/#token={TOKEN}"
-    image = qrcode.make(url)
+    code, _ = current_pair_code()
+    pair_url = "pulse://pair?" + urlencode({"host": lan_ip(), "port": 8765, "code": code, "pc": PC_ID, "name": socket.gethostname()})
+    image = qrcode.make(pair_url)
     output = io.BytesIO()
     image.save(output, format="PNG")
     output.seek(0)
-    return send_file(output, mimetype="image/png")
+    return send_file(output, mimetype="image/png", max_age=0)
+
+@app.post("/api/pair")
+def pair_phone():
+    global PAIR_CODE, PAIR_EXPIRES
+    data = request.get_json(silent=True) or {}
+    code = str(data.get("code", "")).strip()
+    pc_id = str(data.get("pc_id", "")).strip()
+    device = data.get("device") if isinstance(data.get("device"), dict) else {}
+    with PAIR_LOCK:
+        if pc_id != PC_ID or not code or not PAIR_CODE or time.time() >= PAIR_EXPIRES or not secrets.compare_digest(code, PAIR_CODE):
+            return jsonify(ok=False, error="QR-код устарел или относится к другому компьютеру. Обнови QR-код на ПК."), 403
+        PAIR_CODE = ""
+        PAIR_EXPIRES = 0.0
+        token = secrets.token_urlsafe(32)
+        now = time.time()
+        record = {"name": _device_label(device), "manufacturer": str(device.get("manufacturer") or "")[:80], "model": str(device.get("model") or "")[:120], "android_version": str(device.get("android_version") or "")[:40], "app_version": str(device.get("app_version") or "1.0.0")[:40], "ip": request.remote_addr or "", "paired_at": now, "last_seen": now}
+        PHONE_SESSIONS[token] = record
+        save_phone_sessions()
+    return jsonify(ok=True, token=token, pc_id=PC_ID, pc_name=socket.gethostname(), pc_ip=lan_ip(), device=record)
+
+@app.get("/api/desktop/phones")
+def desktop_phones():
+    if not desktop_local_only():
+        return jsonify(ok=False, error="Доступ только с этого компьютера"), 403
+    now = time.time()
+    devices = []
+    for token, device in list(PHONE_SESSIONS.items()):
+        age = max(0, int(now - float(device.get("last_seen", 0))))
+        devices.append({**device, "connected": age <= 20, "seconds_ago": age})
+    devices.sort(key=lambda x: x.get("last_seen", 0), reverse=True)
+    return jsonify(ok=True, phones=devices, connected=sum(1 for x in devices if x["connected"]))
+
+@app.get("/api/mobile/snapshot")
+def mobile_snapshot():
+    token = authenticated_phone()
+    if not token:
+        return jsonify(ok=False, error="Сессия не найдена. Отсканируй QR-код компьютера."), 401
+    device = PHONE_SESSIONS[token]
+    device["last_seen"] = time.time()
+    device["ip"] = request.remote_addr or device.get("ip", "")
+    save_phone_sessions()
+    response = stats()
+    payload = response.get_json() if hasattr(response, "get_json") else None
+    if not isinstance(payload, dict):
+        return jsonify(ok=False, error="Не удалось получить данные компьютера"), 502
+    payload["pc"] = {"id": PC_ID, "name": socket.gethostname(), "ip": lan_ip(), "os": __import__("platform").platform()}
+    payload["hardware"] = hardware_inventory()
+    payload["connection"] = {"connected": True, "device": device, "last_seen": time.time()}
+    return jsonify(payload)
+
+@app.post("/api/mobile/disconnect")
+def mobile_disconnect():
+    token = authenticated_phone()
+    if not token:
+        return jsonify(ok=False, error="Сессия уже отключена"), 401
+    PHONE_SESSIONS.pop(token, None)
+    save_phone_sessions()
+    return jsonify(ok=True)
 
 @app.get("/api/mobile/qr.png")
 def mobile_pulse_qr():
