@@ -7,7 +7,9 @@ import os, re, urllib.request, sys
 app = Flask(__name__)
 app.config['TEMPLATES_AUTO_RELOAD'] = True
 BASE = Path(__file__).resolve().parent
-TOKEN_FILE = BASE / "control_token.txt"
+DATA_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "PULSE"
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+TOKEN_FILE = DATA_DIR / "control_token.txt"
 if TOKEN_FILE.exists():
     TOKEN = TOKEN_FILE.read_text(encoding="utf-8").strip()
 else:
@@ -23,8 +25,8 @@ DEFAULT_APPS = [
     {"name": "Р‘Р»РѕРєРЅРѕС‚", "path": "notepad.exe", "args": []},
     {"name": "РљР°Р»СЊРєСѓР»СЏС‚РѕСЂ", "path": "calc.exe", "args": []},
 ]
-APPS_FILE = BASE / "apps.json"
-SETTINGS_FILE = BASE / "control_settings.json"
+APPS_FILE = DATA_DIR / "apps.json"
+SETTINGS_FILE = DATA_DIR / "control_settings.json"
 
 def load_control_settings():
     defaults = {"phone_enabled": True, "refresh_interval": 2500}
@@ -126,7 +128,7 @@ def hardware_sensors():
         cpu_powers = []
         fans = []
 
-        def walk(node, parents=()):
+        def walk(node, parents=(), cpu_context=False):
             if isinstance(node, list):
                 for child in node:
                     walk(child, parents)
@@ -138,24 +140,18 @@ def hardware_sensors():
             sensor_type = str(node.get("type", node.get("sensorType", node.get("Type", node.get("SensorType", ""))))).lower()
             value = _sensor_number(node.get("value", node.get("Value")))
             path = parents + ((label,) if label else ())
-            path_text = " / ".join(path).lower()
+            cpu_context = cpu_context or sensor_type == "cpu" or any(
+                part.lower() in ("cpu", "processor") for part in parents
+            )
 
             if value is not None and sensor_type == "temperature":
                 # Only take readings belonging to the actual CPU device subtree.
-                cpu_branch = any(
-                    "intel core i7-9700k" in part.lower() or "cpu" == part.lower()
-                    for part in parents
-                )
-                if cpu_branch and value > 0:
+                if cpu_context and value > 0:
                     cpu_temps.append((label, value))
 
-            cpu_branch = any(
-                "intel core i7-9700k" in part.lower() or part.lower() == "cpu"
-                for part in parents
-            )
-            if value is not None and sensor_type == "clock" and label.lower().startswith("cpu core #") and cpu_branch:
+            if value is not None and sensor_type == "clock" and label.lower().startswith("cpu core #") and cpu_context:
                 cpu_clocks.append(value)
-            if value is not None and sensor_type == "power" and label.lower() == "cpu package" and cpu_branch:
+            if value is not None and sensor_type == "power" and label.lower() == "cpu package" and cpu_context:
                 cpu_powers.append(value)
 
             if value is not None and sensor_type == "fan" and value >= 0:
@@ -164,7 +160,7 @@ def hardware_sensors():
 
             children = node.get("children", node.get("Children", []))
             if isinstance(children, (list, dict)):
-                walk(children, path)
+                walk(children, path, cpu_context)
 
         walk(tree)
 
@@ -489,23 +485,20 @@ def github_check():
         Path(sys.executable).resolve().parent / "github_token.txt",
     ]
     token_path = next((p for p in token_candidates if p.is_file()), token_candidates[0])
-    if not token_path.exists():
-        return jsonify(ok=False, error="Файл GitHub-токена не найден"), 500
-    token = token_path.read_text(encoding="utf-8-sig").strip()
-    if not token:
-        return jsonify(ok=False, error="GitHub-токен пуст"), 500
+    token = token_path.read_text(encoding="utf-8-sig").strip() if token_path.is_file() else ""
     headers = {
-        "Authorization": f"Bearer {token}",
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
-        "User-Agent": "PC-Command-Center"
+        "User-Agent": "PULSE-Desktop"
     }
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
     def github_get(url):
         req = urllib.request.Request(url, headers=headers)
         with urllib.request.urlopen(req, timeout=15) as response:
             return json.loads(response.read().decode("utf-8"))
     try:
-        base_url = "https://api.github.com/repos/ilyaschbnd-design/PC-Command-Center-Android"
+        base_url = "https://api.github.com/repos/ilyaschbnd-design/PULSE-Desktop"
         commit_data = github_get(base_url + "/commits/main")
         runs_data = github_get(base_url + "/actions/runs?per_page=1")
         commit = commit_data.get("commit", {})
