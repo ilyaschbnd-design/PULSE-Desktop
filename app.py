@@ -553,8 +553,9 @@ def desktop_settings():
 @app.post("/api/action")
 def action():
     data = request.get_json(silent=True) or {}
-    if not secrets.compare_digest(str(data.get("token","")), TOKEN):
-        return jsonify(ok=False,error="РќРµРІРµСЂРЅС‹Р№ РєРѕРґ РґРѕСЃС‚СѓРїР°"),403
+    token = authenticated_phone()
+    if not token:
+        return jsonify(ok=False,error="Телефон не подключён к этому компьютеру"),403
     a = data.get("action")
     try:
         if a == "lock": ctypes.windll.user32.LockWorkStation()
@@ -580,8 +581,9 @@ def apps():
 @app.post("/api/launch")
 def launch():
     data = request.get_json(silent=True) or {}
-    if not secrets.compare_digest(str(data.get("token","")), TOKEN):
-        return jsonify(ok=False,error="РќРµРІРµСЂРЅС‹Р№ РєРѕРґ РґРѕСЃС‚СѓРїР°"),403
+    token = authenticated_phone()
+    if not token:
+        return jsonify(ok=False,error="Телефон не подключён к этому компьютеру"),403
     try: idx = int(data.get("id"))
     except (TypeError, ValueError): return jsonify(ok=False,error="РќРµРІРµСЂРЅС‹Р№ РЅРѕРјРµСЂ РїСЂРёР»РѕР¶РµРЅРёСЏ"),400
     items = load_apps()
@@ -599,19 +601,19 @@ def launch():
 @app.get("/api/about")
 def about():
     import platform
-    gpu = gpu_stats()
-    try:
-        import winreg
-        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as key:
-            cpu_name = winreg.QueryValueEx(key, "ProcessorNameString")[0].strip()
-    except Exception:
-        cpu_name = os.environ.get("PROCESSOR_IDENTIFIER") or platform.processor() or "Не определён"
+    hardware = hardware_inventory()
+    gpu = hardware.get("gpu") or []
+    gpu_name = gpu[0].get("name", "Не определена") if gpu else "Не определена"
+    cpu_name = hardware.get("cpu", {}).get("name", "Не определён")
     return jsonify({
         "pc_name": socket.gethostname(),
         "os": platform.platform(),
         "cpu": cpu_name,
-        "gpu": gpu.get("name", "Не определена"),
-        "ip": lan_ip()
+        "gpu": gpu_name,
+        "motherboard": hardware.get("motherboard", {}).get("model", "Не определена"),
+        "ip": lan_ip(),
+        "pc_id": PC_ID,
+        "connected_phones": sum(1 for x in PHONE_SESSIONS.values() if time.time() - x.get("last_seen", 0) <= 20)
     })
 
 @app.get("/api/github/check")
@@ -662,22 +664,11 @@ def github_check():
         return jsonify(ok=False, error=str(exc)), 502
 if __name__ == "__main__":
     ip = lan_ip()
-    print("\nPULSE DESKTOP 1.0.0")
-    print("РќР° РџРљ: http://127.0.0.1:8765")
-    pair_url = f"http://{ip}:8765/#token={TOKEN}"
-    print("\nР‘Р«РЎРўР РћР• РџРћР”РљР›Р®Р§Р•РќРР• РўР•Р›Р•Р¤РћРќРђ")
-    try:
-        import qrcode
-        qr = qrcode.QRCode(border=1)
-        qr.add_data(pair_url)
-        qr.make(fit=True)
-        print("РћС‚СЃРєР°РЅРёСЂСѓР№ QR-РєРѕРґ РєР°РјРµСЂРѕР№ С‚РµР»РµС„РѕРЅР° вЂ” РєРѕРґ СѓРїСЂР°РІР»РµРЅРёСЏ СЃРѕС…СЂР°РЅРёС‚СЃСЏ Р°РІС‚РѕРјР°С‚РёС‡РµСЃРєРё:\n")
-        qr.print_ascii(out=sys.stdout, invert=True)
-    except Exception as exc:
-        print("РќРµ СѓРґР°Р»РѕСЃСЊ СЃРѕР·РґР°С‚СЊ QR-РєРѕРґ:", exc)
-    print(f"\nРђРґСЂРµСЃ РїР°РЅРµР»Рё: http://{ip}:8765")
-    print(f"РљРћР” Р”Р›РЇ Р РЈР§РќРћР“Рћ Р’Р’РћР”Рђ: {TOKEN}")
-    print("РўРѕР»СЊРєРѕ РґРѕРјР°С€РЅСЏСЏ СЃРµС‚СЊ. РќРµ РїСЂРѕР±СЂР°СЃС‹РІР°Р№ РїРѕСЂС‚ РІ РёРЅС‚РµСЂРЅРµС‚. Ctrl+C вЂ” РѕСЃС‚Р°РЅРѕРІРєР°.\n")
+    code, _ = issue_pair_code()
+    print("\\nPULSE DESKTOP 1.0.0")
+    print("Локальная панель: http://127.0.0.1:8765")
+    print(f"Компьютер: {socket.gethostname()} · {ip}")
+    print(f"Временный код подключения (действует 2 минуты): {code}")
+    print("Открой вкладку «Подключение» в приложении PULSE и отсканируй QR-код.")
+    print("Только локальная сеть. Не открывай порт 8765 в интернет.\\n")
     app.run(host="0.0.0.0", port=8765, debug=False)
-
-
