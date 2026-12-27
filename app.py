@@ -44,7 +44,12 @@ def save_control_settings(data):
 
 def load_apps():
     if not APPS_FILE.exists():
-        APPS_FILE.write_text(json.dumps(DEFAULT_APPS, ensure_ascii=False, indent=2), encoding="utf-8")
+        bundled_apps = BASE / "apps.json"
+        try:
+            initial_apps = json.loads(bundled_apps.read_text(encoding="utf-8")) if bundled_apps.is_file() else DEFAULT_APPS
+        except Exception:
+            initial_apps = DEFAULT_APPS
+        APPS_FILE.write_text(json.dumps(initial_apps, ensure_ascii=False, indent=2), encoding="utf-8")
     try:
         data = json.loads(APPS_FILE.read_text(encoding="utf-8"))
         return [x for x in data if isinstance(x, dict) and x.get("name") and x.get("path")]
