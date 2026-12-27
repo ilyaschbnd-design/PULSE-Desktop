@@ -491,7 +491,7 @@ def mobile_disconnect():
 @app.get("/api/mobile/qr.png")
 def mobile_pulse_qr():
     if not desktop_local_only():
-        return jsonify(ok=False, error="?????? ?????? ? ????? ??"), 403
+        return jsonify(ok=False, error="Доступ только с этого компьютера"), 403
     import qrcode
     url = "https://github.com/ilyaschbnd-design/PULSE-Mobile/releases/latest"
     image = qrcode.make(url)
@@ -504,7 +504,7 @@ def mobile_pulse_qr():
 @app.route("/api/desktop/settings", methods=["GET", "POST"])
 def desktop_settings():
     if not desktop_local_only():
-        return jsonify(ok=False, error="?????? ?????? ? ????? ??"), 403
+        return jsonify(ok=False, error="Доступ только с этого компьютера"), 403
 
     settings = load_control_settings()
 
@@ -521,12 +521,12 @@ def desktop_settings():
                     raise ValueError()
                 settings["refresh_interval"] = interval
             except (TypeError, ValueError):
-                return jsonify(ok=False, error="???????????? ????????"), 400
+                return jsonify(ok=False, error="Недопустимый интервал обновления"), 400
 
         if "phone_sensors" in data:
             value = data["phone_sensors"]
             if not isinstance(value, list) or not all(isinstance(x, str) for x in value):
-                return jsonify(ok=False, error="???????????? ?????? ????????"), 400
+                return jsonify(ok=False, error="Недопустимый список датчиков"), 400
             settings["phone_sensors"] = list(dict.fromkeys(value))
 
         save_control_settings(settings)
