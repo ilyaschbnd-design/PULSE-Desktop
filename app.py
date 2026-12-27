@@ -11,13 +11,11 @@ BASE = Path(__file__).resolve().parent
 DATA_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "PULSE"
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 PC_ID_FILE = DATA_DIR / "pc_instance_id.txt"
-if PC_ID_FILE.is_file():
-    PC_ID = PC_ID_FILE.read_text(encoding="utf-8").strip()
-else:
+try:
+    PC_ID = str(uuid.UUID(PC_ID_FILE.read_text(encoding="utf-8").strip()))
+except Exception:
     PC_ID = str(uuid.uuid4())
     PC_ID_FILE.write_text(PC_ID, encoding="utf-8")
-if not PC_ID:
-    raise RuntimeError("PULSE PC identity could not be initialized")
 
 PAIR_LOCK = threading.RLock()
 PAIR_CODE = ""
