@@ -377,6 +377,16 @@ def desktop_connection():
     if not desktop_local_only():
         return jsonify(ok=False, error="Доступ только с этого компьютера"), 403
     ip = lan_ip()
+    code, expires = current_pair_code()
+    pc_name = socket.gethostname()
+    pair_url = "pulse://pair?" + urlencode({"host": ip, "port": 8765, "code": code, "pc": PC_ID, "name": pc_name})
+    return jsonify(ok=True, pc_id=PC_ID, pc_name=pc_name, ip=ip, address=f"http://{ip}:8765", pair_code=code, expires_at=int(expires), expires_in=max(0, int(expires - time.time())), qr_url=pair_url)
+
+@app.post("/api/desktop/connection/refresh")
+def desktop_connection_refresh():
+    if not desktop_local_only():
+        return jsonify(ok=False, error="Доступ только с этого компьютера"), 403
+    ip = lan_ip()
     code, expires = issue_pair_code()
     pc_name = socket.gethostname()
     pair_url = "pulse://pair?" + urlencode({"host": ip, "port": 8765, "code": code, "pc": PC_ID, "name": pc_name})
