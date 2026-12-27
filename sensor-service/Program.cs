@@ -5,7 +5,7 @@ using Microsoft.Extensions.Hosting.WindowsServices;
 var builder = WebApplication.CreateBuilder(args);
 builder.Host.UseWindowsService(options =>
 {
-    options.ServiceName = "PULSE Hardware Sensor Service";
+    options.ServiceName = "PULSEHardwareSensors";
 });
 builder.WebHost.UseUrls("http://127.0.0.1:18085");
 builder.Services.AddSingleton<HardwareReader>();
