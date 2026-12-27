@@ -3,7 +3,8 @@ import io
 import psutil, socket, time, secrets, ctypes, subprocess, json
 from pathlib import Path
 import os, re, urllib.request, sys, threading, uuid
-from urllib.parse import urlencode\nimport media_control
+from urllib.parse import urlencode
+import media_control
 
 app = Flask(__name__)
 app.config['TEMPLATES_AUTO_RELOAD'] = True
@@ -548,7 +549,8 @@ def mobile_snapshot():
     payload = response.get_json() if hasattr(response, "get_json") else None
     if not isinstance(payload, dict):
         return jsonify(ok=False, error="Не удалось получить данные компьютера"), 502
-    payload["pc"] = {"id": PC_ID, "name": socket.gethostname(), "ip": lan_ip(), "os": __import__("platform").platform()}\n    payload["media"] = media_control.get_media_snapshot()
+    payload["pc"] = {"id": PC_ID, "name": socket.gethostname(), "ip": lan_ip(), "os": __import__("platform").platform()}
+    payload["media"] = media_control.get_media_snapshot()
     payload["hardware"] = hardware_inventory()
     payload["connection"] = {"connected": True, "device": device, "last_seen": time.time()}
     return jsonify(payload)
