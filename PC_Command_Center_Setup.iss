@@ -1,6 +1,6 @@
 #define MyAppName "PULSE"
 #define MyAppVersion "1.0.0"
-#define MyAppExeName "PulseCDC.exe"
+#define MyAppExeName "PULSE.exe"
 
 [Setup]
 AppId={{D0B7F1C4-9A23-4A68-9E31-5010A1000001}
@@ -14,7 +14,7 @@ OutputBaseFilename=PULSE_Desktop_Setup_{#MyAppVersion}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-SetupIconFile=assets\PulseCDC.ico
+SetupIconFile=assets\PULSE.ico
 PrivilegesRequired=admin
 ArchitecturesInstallIn64BitMode=x64
 UninstallDisplayIcon={app}\{#MyAppExeName}
@@ -27,7 +27,7 @@ Name: "desktopicon"; Description: "Создать ярлык на рабочем
 Name: "autostart"; Description: "Запускать PULSE вместе с Windows"; Flags: checkedonce
 
 [Files]
-Source: "dist\PulseCDC\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "dist\PULSE\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "sensor-service\publish\*"; DestDir: "{app}\sensor-service"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "install-service.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "uninstall-service.ps1"; DestDir: "{app}"; Flags: ignoreversion
