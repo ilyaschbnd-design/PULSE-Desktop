@@ -140,6 +140,34 @@ def gpu_stats():
         return {"available": False, "error": str(e)}
 
 
+def hardware_inventory(force=False):
+    now = time.time()
+    if not force and HARDWARE_CACHE['data'] is not None and now - HARDWARE_CACHE['updated'] < 120:
+        return HARDWARE_CACHE['data']
+    fallback = {'computer': socket.gethostname(), 'cpu': {'name': 'Не определено'}, 'motherboard': {'manufacturer': '', 'model': 'Не определена'}, 'gpu': [], 'memory': [], 'disks': [], 'source': 'Частичная информация Windows'}
+    try:
+        req = urllib.request.Request('http://127.0.0.1:18085/hardware.json', headers={'User-Agent': 'PULSE-Desktop/1.0.0'})
+        with urllib.request.urlopen(req, timeout=2.5) as response:
+            data = json.loads(response.read().decode('utf-8-sig'))
+            if isinstance(data, dict): fallback.update(data)
+    except Exception:
+        try:
+            import winreg
+            key_path = 'HARDWARE' + chr(92) + 'DESCRIPTION' + chr(92) + 'System' + chr(92) + 'CentralProcessor' + chr(92) + '0'
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, key_path) as key:
+                fallback['cpu']['name'] = winreg.QueryValueEx(key, 'ProcessorNameString')[0].strip()
+        except Exception:
+            pass
+        gpu = gpu_stats()
+        if gpu.get('name'): fallback['gpu'] = [{'name': gpu['name']}]
+    HARDWARE_CACHE.update({'updated': now, 'data': fallback})
+    return fallback
+
+def _device_label(device):
+    manufacturer = str(device.get('manufacturer') or '').strip()
+    model = str(device.get('model') or '').strip()
+    return ' '.join(x for x in (manufacturer, model) if x) or str(device.get('name') or 'Android-телефон')
+
 def _sensor_number(value):
     """Extract a numeric reading from LHM values such as '62.5 В°C' or '1082 RPM'."""
     if value is None:
@@ -302,6 +330,7 @@ def stats():
     gpu = gpu_stats()
 
     payload = {
+        "hardware": hardware_inventory(),
         "refresh_interval": settings.get("refresh_interval", 2500),
         "cpu": {
             "usage": cpu,
