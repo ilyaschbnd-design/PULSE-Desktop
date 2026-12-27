@@ -253,7 +253,7 @@ body.screen-mode .top,body.screen-mode .nav{display:none!important} body.screen-
 <div class="desktop-code" id="desktopAddress">Загрузка...</div>
 <div class="desktop-setting-label">КОД ПОДКЛЮЧЕНИЯ</div>
 <div class="desktop-code" id="desktopToken">Загрузка...</div>
-<button class="desktop-button" onclick="loadDesktopConnection()">Обновить код и QR</button>
+<button class="desktop-button" onclick="loadDesktopConnection(true)">Обновить код и QR</button>
 <button class="desktop-button secondary" onclick="copyDesktopToken()">Копировать код</button>
 <button class="desktop-button secondary" onclick="copyDesktopAddress()">Копировать адрес</button>
 <div class="detail" id="desktopPairStatus">Ожидание данных...</div><div class="detail">Код одноразовый, действует 2 минуты и подходит только этому компьютеру.</div>
@@ -382,8 +382,8 @@ if(desktopMode){
  document.body.classList.add("desktop-mode");
  document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id==="page-about"));
 }
-async function loadDesktopConnection(){
- try{const r=await fetch("/api/desktop/connection",{cache:"no-store"});const d=await r.json();if(!r.ok)throw new Error(d.error||"Ошибка");el("desktopAddress").textContent=d.address;el("desktopToken").textContent=d.pair_code;const qr=el("desktopQr");if(qr)qr.src="/api/desktop/qr.png?v="+Date.now();el("desktopPairStatus").textContent="Компьютер: "+d.pc_name+" · QR действует 2 минуты. Обновляй код перед новым подключением.";loadConnectedPhones()}
+async function loadDesktopConnection(refresh=false){
+ try{const r=await fetch(refresh?"/api/desktop/connection/refresh":"/api/desktop/connection",{method:refresh?"POST":"GET",cache:"no-store"});const d=await r.json();if(!r.ok)throw new Error(d.error||"Ошибка");el("desktopAddress").textContent=d.address;el("desktopToken").textContent=d.pair_code;const qr=el("desktopQr");if(qr)qr.src="/api/desktop/qr.png?v="+Date.now();el("desktopPairStatus").textContent="Компьютер: "+d.pc_name+" · QR действует 2 минуты. Новый код создаётся только по кнопке.";loadConnectedPhones()}
  catch(e){el("desktopPairStatus").textContent="Ошибка: "+e.message}
 }
 async function loadConnectedPhones(){
