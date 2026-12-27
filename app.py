@@ -124,7 +124,7 @@ def hardware_sensors():
         "note": "Р¤РѕРЅРѕРІР°СЏ СЃР»СѓР¶Р±Р° РґР°С‚С‡РёРєРѕРІ РЅРµ Р·Р°РїСѓС‰РµРЅР°. РЈСЃС‚Р°РЅРѕРІРё PC Command Center Sensor Service."
     }
     try:
-        req = urllib.request.Request(endpoint, headers={"User-Agent": "PC-Command-Center/4.0"})
+        req = urllib.request.Request(endpoint, headers={"User-Agent": "PULSE-Desktop/1.0.0"})
         with urllib.request.urlopen(req, timeout=1.5) as response:
             tree = json.loads(response.read().decode("utf-8-sig"))
 
@@ -347,7 +347,7 @@ def mobile_pulse_qr():
     if not desktop_local_only():
         return jsonify(ok=False, error="?????? ?????? ? ????? ??"), 403
     import qrcode
-    url = "https://github.com/ilyaschbnd-design/PULSE-Releases/releases/latest"
+    url = "https://github.com/ilyaschbnd-design/PULSE-Mobile/releases/latest"
     image = qrcode.make(url)
     output = io.BytesIO()
     image.save(output, format="PNG")
@@ -529,7 +529,7 @@ def github_check():
         return jsonify(ok=False, error=str(exc)), 502
 if __name__ == "__main__":
     ip = lan_ip()
-    print("\nPC COMMAND CENTER v4.0")
+    print("\nPULSE DESKTOP 1.0.0")
     print("РќР° РџРљ: http://127.0.0.1:8765")
     pair_url = f"http://{ip}:8765/#token={TOKEN}"
     print("\nР‘Р«РЎРўР РћР• РџРћР”РљР›Р®Р§Р•РќРР• РўР•Р›Р•Р¤РћРќРђ")
