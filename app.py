@@ -658,7 +658,9 @@ def action():
         elif a == "next": media_key(0xB0)
         elif a == "previous": media_key(0xB1)
         elif a == "open_powershell":
-            subprocess.Popen(["powershell.exe", "-NoLogo"], creationflags=0)
+            result = ctypes.windll.shell32.ShellExecuteW(None, "runas", "powershell.exe", "-NoLogo", None, 1)
+            if result <= 32:
+                return jsonify(ok=False,error="Не удалось запросить запуск PowerShell от имени администратора"),500
         elif a == "open_settings":
             os.startfile("ms-settings:")
         elif a == "open_control":
