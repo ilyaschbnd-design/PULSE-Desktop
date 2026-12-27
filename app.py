@@ -431,7 +431,7 @@ def pair_phone():
         PAIR_EXPIRES = 0.0
         token = secrets.token_urlsafe(32)
         now = time.time()
-        record = {"name": _device_label(device), "manufacturer": str(device.get("manufacturer") or "")[:80], "model": str(device.get("model") or "")[:120], "android_version": str(device.get("android_version") or "")[:40], "app_version": str(device.get("app_version") or "1.0.0")[:40], "ip": request.remote_addr or "", "paired_at": now, "last_seen": now}
+        record = {"phone_id": str(uuid.uuid4()), "name": _device_label(device), "manufacturer": str(device.get("manufacturer") or "")[:80], "model": str(device.get("model") or "")[:120], "android_version": str(device.get("android_version") or "")[:40], "app_version": str(device.get("app_version") or "1.0.0")[:40], "ip": request.remote_addr or "", "paired_at": now, "last_seen": now}
         PHONE_SESSIONS[token] = record
         save_phone_sessions()
     return jsonify(ok=True, token=token, pc_id=PC_ID, pc_name=socket.gethostname(), pc_ip=lan_ip(), device=record)
@@ -447,6 +447,19 @@ def desktop_phones():
         devices.append({**device, "connected": age <= 20, "seconds_ago": age})
     devices.sort(key=lambda x: x.get("last_seen", 0), reverse=True)
     return jsonify(ok=True, phones=devices, connected=sum(1 for x in devices if x["connected"]))
+
+@app.post("/api/desktop/phones/revoke")
+def revoke_phone():
+    if not desktop_local_only():
+        return jsonify(ok=False, error="Доступ только с этого компьютера"), 403
+    data = request.get_json(silent=True) or {}
+    phone_id = str(data.get("phone_id", ""))
+    token = next((key for key, value in PHONE_SESSIONS.items() if value.get("phone_id") == phone_id), None)
+    if not token:
+        return jsonify(ok=False, error="Телефон уже отключён"), 404
+    PHONE_SESSIONS.pop(token, None)
+    save_phone_sessions()
+    return jsonify(ok=True)
 
 @app.get("/api/mobile/snapshot")
 def mobile_snapshot():
