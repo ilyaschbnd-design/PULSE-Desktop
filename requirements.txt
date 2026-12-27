@@ -10,3 +10,4 @@ pythonnet>=3.0.5
 clr_loader>=0.2.7
 bottle>=0.13
 proxy_tools>=0.1
+winrt-Windows.Media.Control>=3.2.1\n
