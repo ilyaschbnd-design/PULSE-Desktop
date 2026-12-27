@@ -1,4 +1,6 @@
 import unittest
+from unittest.mock import patch, Mock
+import json
 import app as pulse
 
 class PairingTests(unittest.TestCase):
@@ -48,6 +50,28 @@ class PairingTests(unittest.TestCase):
         self.assertEqual(revoked.status_code, 200)
         denied = self.client.get('/api/mobile/snapshot', headers={'X-PULSE-Token': token})
         self.assertEqual(denied.status_code, 401)
+
+
+    def test_lan_ip_prefers_physical_ethernet_over_vpn(self):
+        pulse._LAN_IP_CACHE.update(value=None, updated=0.0)
+        output = [
+            {"Alias": "happ-xray", "Description": "happ-xray tunnel", "IP": "172.19.0.1", "Gateway": "0.0.0.0", "Metric": 1},
+            {"Alias": "Ethernet", "Description": "Intel Ethernet Controller", "IP": "192.168.0.13", "Gateway": "192.168.0.1", "Metric": 25}
+        ]
+        completed = Mock(returncode=0, stdout=json.dumps(output[1]))
+        with patch("app.subprocess.run", return_value=completed):
+            self.assertEqual(pulse.lan_ip(force=True), "192.168.0.13")
+
+    def test_lan_ip_rejects_virtual_adapter_result(self):
+        pulse._LAN_IP_CACHE.update(value=None, updated=0.0)
+        completed = Mock(returncode=0, stdout=json.dumps({
+            "Alias": "happ-xray", "Description": "happ-xray tunnel",
+            "IP": "172.19.0.1", "Gateway": "0.0.0.0", "Metric": 1
+        }))
+        with patch("app.subprocess.run", return_value=completed), \
+             patch("app.psutil.net_if_addrs", return_value={}), \
+             patch("app.psutil.net_if_stats", return_value={}):
+            self.assertEqual(pulse.lan_ip(force=True), "Не удалось определить")
 
     def test_wrong_pc_id_cannot_pair(self):
         details = self.client.get('/api/desktop/connection').get_json()
