@@ -2,21 +2,64 @@ from flask import Flask, jsonify, render_template, request, send_from_directory,
 import io
 import psutil, socket, time, secrets, ctypes, subprocess, json
 from pathlib import Path
-import os, re, urllib.request, sys
+import os, re, urllib.request, sys, threading, uuid
+from urllib.parse import urlencode
 
 app = Flask(__name__)
 app.config['TEMPLATES_AUTO_RELOAD'] = True
 BASE = Path(__file__).resolve().parent
 DATA_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "PULSE"
 DATA_DIR.mkdir(parents=True, exist_ok=True)
-TOKEN_FILE = DATA_DIR / "control_token.txt"
-if TOKEN_FILE.exists():
-    TOKEN = TOKEN_FILE.read_text(encoding="utf-8").strip()
+PC_ID_FILE = DATA_DIR / "pc_instance_id.txt"
+if PC_ID_FILE.is_file():
+    PC_ID = PC_ID_FILE.read_text(encoding="utf-8").strip()
 else:
-    TOKEN = secrets.token_urlsafe(12)
-    TOKEN_FILE.write_text(TOKEN, encoding="utf-8")
-if not TOKEN:
-    raise RuntimeError("Control token is empty")
+    PC_ID = str(uuid.uuid4())
+    PC_ID_FILE.write_text(PC_ID, encoding="utf-8")
+if not PC_ID:
+    raise RuntimeError("PULSE PC identity could not be initialized")
+
+PAIR_LOCK = threading.RLock()
+PAIR_CODE = ""
+PAIR_EXPIRES = 0.0
+PHONE_SESSIONS_FILE = DATA_DIR / "phone_sessions.json"
+try:
+    PHONE_SESSIONS = json.loads(PHONE_SESSIONS_FILE.read_text(encoding="utf-8"))
+    if not isinstance(PHONE_SESSIONS, dict):
+        PHONE_SESSIONS = {}
+except Exception:
+    PHONE_SESSIONS = {}
+
+def save_phone_sessions():
+    temp = PHONE_SESSIONS_FILE.with_suffix(".tmp")
+    temp.write_text(json.dumps(PHONE_SESSIONS, ensure_ascii=False, indent=2), encoding="utf-8")
+    temp.replace(PHONE_SESSIONS_FILE)
+
+def issue_pair_code():
+    global PAIR_CODE, PAIR_EXPIRES
+    with PAIR_LOCK:
+        PAIR_CODE = secrets.token_urlsafe(8)
+        PAIR_EXPIRES = time.time() + 120
+        return PAIR_CODE, PAIR_EXPIRES
+
+def current_pair_code():
+    with PAIR_LOCK:
+        if not PAIR_CODE or time.time() >= PAIR_EXPIRES:
+            return issue_pair_code()
+        return PAIR_CODE, PAIR_EXPIRES
+
+def request_session_token():
+    header = request.headers.get("X-PULSE-Token", "").strip()
+    if header:
+        return header
+    data = request.get_json(silent=True) or {}
+    return str(data.get("token", "")).strip()
+
+def authenticated_phone():
+    token = request_session_token()
+    return token if token and token in PHONE_SESSIONS else None
+
+HARDWARE_CACHE = {"updated": 0.0, "data": None}
 last_net = None
 last_time = None
 
