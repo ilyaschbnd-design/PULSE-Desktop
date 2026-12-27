@@ -3,7 +3,7 @@ import io
 import psutil, socket, time, secrets, ctypes, subprocess, json
 from pathlib import Path
 import os, re, urllib.request, sys, threading, uuid
-from urllib.parse import urlencode
+from urllib.parse import urlencode\nimport media_control
 
 app = Flask(__name__)
 app.config['TEMPLATES_AUTO_RELOAD'] = True
@@ -548,10 +548,21 @@ def mobile_snapshot():
     payload = response.get_json() if hasattr(response, "get_json") else None
     if not isinstance(payload, dict):
         return jsonify(ok=False, error="Не удалось получить данные компьютера"), 502
-    payload["pc"] = {"id": PC_ID, "name": socket.gethostname(), "ip": lan_ip(), "os": __import__("platform").platform()}
+    payload["pc"] = {"id": PC_ID, "name": socket.gethostname(), "ip": lan_ip(), "os": __import__("platform").platform()}\n    payload["media"] = media_control.get_media_snapshot()
     payload["hardware"] = hardware_inventory()
     payload["connection"] = {"connected": True, "device": device, "last_seen": time.time()}
     return jsonify(payload)
+
+@app.post("/api/mobile/media/action")
+def mobile_media_action():
+    token = authenticated_phone()
+    if not token:
+        return jsonify(ok=False, error="Телефон не подключён к этому компьютеру"), 403
+    data = request.get_json(silent=True) or {}
+    action = str(data.get("action") or "").strip()
+    result = media_control.perform_media_action(action)
+    return (jsonify(result), 200) if result.get("ok") else (jsonify(result), 409)
+
 
 @app.post("/api/mobile/disconnect")
 def mobile_disconnect():
